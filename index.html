@@ -22,7 +22,7 @@
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="HalGal - 할리갈리 온라인 | Play Halli Galli Online Free">
 <meta name="twitter:description" content="추억의 카드 게임 할리갈리를 온라인에서 친구와 무료로 즐겨보세요. Play the classic Halli Galli card game online, free, no install.">
-<meta name="google-site-verification" content="lhLKhtIFeYuGOSWBmxyVGsxfOHFgyI4aRsnNf7QzYj8" />
+<meta name="google-site-verification" content="u6kOeghCU2H0YU4xtgvvYwbCPnm8hgjwkrgE4fDXtuc" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -40,8 +40,8 @@
 }
 </script>
 
-<link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="style.css">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
@@ -92,6 +92,14 @@
     <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>
     <path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
   </symbol>
+  <symbol id="icon-qr" viewBox="0 0 24 24">
+    <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M5.5 5.5h2v2h-2zM16.5 5.5h2v2h-2zM5.5 16.5h2v2h-2zM14 14h3v3h-3zM18.5 14h2.5v2.5h-2.5zM14 18.5h2.5V21H14zM18 18h3v3h-3z" fill="currentColor"/>
+  </symbol>
+  <symbol id="icon-share" viewBox="0 0 24 24">
+    <path d="M12 3v12M12 3L7.5 7.5M12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
   <symbol id="icon-chat" viewBox="0 0 24 24">
     <path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" fill="currentColor"/>
   </symbol>
@@ -126,8 +134,12 @@
           <div id="quickmatch-buttons" class="qm-buttons"></div>
         </div>
         <form id="form-join-code" class="join-code-form">
-          <input id="input-room-code" data-i18n-placeholder="roomCodePlaceholder" placeholder="Private room code" autocomplete="off">
+          <input id="input-room-code" data-i18n-placeholder="roomCodePlaceholder" placeholder="Private room code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64" enterkeyhint="go">
           <button type="submit" class="btn" data-i18n="joinButton">Join</button>
+          <button type="button" id="btn-join-qr" class="btn qr-btn" data-i18n-aria="qrUploadAria" aria-label="Join with a QR code image">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-qr"></use></svg>
+          </button>
+          <input type="file" id="input-qr-file" accept="image/*" hidden>
         </form>
       </div>
 
@@ -156,7 +168,7 @@
           <h1 id="room-name"></h1>
           <div class="room-meta">
             <span id="room-visibility" class="badge"></span>
-            <span id="room-code-wrap" class="room-code hidden"><span data-i18n="codeLabel">Code:</span> <code id="room-code"></code> <button id="btn-copy-code" class="btn tiny" data-i18n="copyButton">Copy</button></span>
+            <span id="room-code-wrap" class="room-code hidden"><span data-i18n="codeLabel">Code:</span> <code id="room-code"></code> <button id="btn-copy-code" class="btn tiny" data-i18n="copyButton">Copy</button> <button id="btn-show-qr" class="btn tiny" data-i18n="qrButton">QR</button></span>
           </div>
         </div>
         <div class="room-header-actions">
@@ -266,6 +278,22 @@
   </div>
 </div>
 
+<div id="modal-qr" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+  <div class="panel narrow center qr-panel">
+    <button type="button" id="btn-qr-close" class="icon-btn qr-close" data-i18n-aria="qrCloseAria" aria-label="Close">✕</button>
+    <h1 id="qr-title" data-i18n="qrTitle">Room QR code</h1>
+    <p class="muted" data-i18n="qrHint">Friends can scan or upload this on the lobby screen to join.</p>
+    <div class="qr-frame"><img id="qr-image" alt="" width="300" height="300"></div>
+    <div class="qr-actions">
+      <button type="button" id="btn-qr-share" class="btn primary big hidden">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-share"></use></svg>
+        <span data-i18n="qrShare">Share</span>
+      </button>
+      <button type="button" id="btn-qr-download" class="btn big" data-i18n="qrDownload">Download</button>
+    </div>
+  </div>
+</div>
+
 <div id="modal-bot" class="overlay hidden">
   <div class="panel narrow">
     <h1 data-i18n="botModalTitle">Bot Mode</h1>
@@ -311,6 +339,6 @@
   </div>
 </template>
 
-<script src="app.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

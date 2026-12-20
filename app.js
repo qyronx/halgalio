@@ -86,6 +86,21 @@ const I18N = {
     spectatingBadge: "👁 Spectating",
     codeLabel: "Code:",
     copyButton: "Copy",
+    qrButton: "QR",
+    qrTitle: "Room QR code",
+    qrHint: "Screenshot or download the QR code and share it with your friend. They can upload the image in the lobby to join instantly. Photos taken of the QR code may not scan properly.",
+    qrDownload: "Download",
+    qrShare: "Share",
+    qrShareTitle: "HalGal room invite",
+    qrShareText: "Join my HalGal room! Upload this QR image in the lobby to jump in.",
+    qrShareFail: "Couldn't open the share sheet.",
+    qrAlt: "QR code for your private room",
+    qrCloseAria: "Close",
+    qrUploadAria: "Join with a QR code image",
+    qrReading: "Reading the QR code...",
+    qrBadFile: "Please choose an image file.",
+    qrTooBig: "That image is too large.",
+    qrReadFail: "Couldn't open that image.",
     leaveButton: "Leave",
     startGameButton: "Start Game",
     leaveGameAria: "Leave game",
@@ -186,6 +201,21 @@ const I18N = {
     spectatingBadge: "👁 관전 중",
     codeLabel: "코드:",
     copyButton: "복사",
+    qrButton: "QR",
+    qrTitle: "방 QR 코드",
+    qrHint: "QR 코드를 스크린샷하거나 다운로드해 친구에게 공유해 주세요. 친구가 로비에서 이미지를 업로드하면 바로 입장할 수 있어요. 외부 촬영 사진은 인식이 어려울 수 있어요.",
+    qrDownload: "다운로드",
+    qrShare: "공유하기",
+    qrShareTitle: "HalGal 방 초대",
+    qrShareText: "HalGal 방에 놀러 와요! 로비에서 이 QR 이미지를 업로드하면 바로 입장할 수 있어요.",
+    qrShareFail: "공유 창을 열 수 없어요.",
+    qrAlt: "비공개 방 QR 코드",
+    qrCloseAria: "닫기",
+    qrUploadAria: "QR 코드 이미지로 입장",
+    qrReading: "QR 코드를 읽는 중...",
+    qrBadFile: "이미지 파일을 선택해주세요.",
+    qrTooBig: "이미지가 너무 커요.",
+    qrReadFail: "이미지를 열 수 없어요.",
     leaveButton: "나가기",
     startGameButton: "게임 시작",
     leaveGameAria: "게임 나가기",
@@ -303,6 +333,15 @@ const SERVER_ERRORS_KO = {
   "cannot kick during a game": "게임 중에는 추방할 수 없어요",
   "cannot kick yourself": "자기 자신은 추방할 수 없어요",
   "player not found": "플레이어를 찾을 수 없어요",
+  "no private room code to share": "공유할 비공개 방 코드가 없어요",
+  "couldn't make the QR code": "QR 코드를 만들지 못했어요",
+  "invalid image": "이미지를 읽을 수 없어요 (PNG/JPG만 가능해요)",
+  "image too large": "이미지가 너무 커요",
+  "no QR code found in image": "이미지에서 QR 코드를 찾지 못했어요",
+  "this QR code isn't a room code": "방 코드가 담긴 QR 코드가 아니에요",
+  "server is busy, try again": "서버가 바빠요, 잠시 후 다시 시도해주세요",
+  "couldn't read the image in time": "이미지를 읽는 데 너무 오래 걸렸어요",
+  "couldn't read the image": "이미지를 읽지 못했어요",
 };
 function translateServerError(msg) {
   if (LANG === "ko" && SERVER_ERRORS_KO[msg]) return SERVER_ERRORS_KO[msg];
@@ -362,7 +401,7 @@ function send(type, data) {
 // ---- connection ----
 function connect() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`wss://halgalio.onrender.com/ws`);
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
   ws.onmessage = (ev) => {
     let msg;
     try {
@@ -374,6 +413,8 @@ function connect() {
   };
   ws.onclose = () => {
     toast(t("disconnectedServer"));
+    closeQrModal();
+    setQrBusy(false);
     stopLobbyPolling();
     currentRoom = null;
     showScreen("screen-name");
@@ -414,6 +455,11 @@ function handleMessage(msg) {
     case "match_found":
       break;
     case "sync":
+      if (qrUploadBusy) {
+        // Joined via QR: the "reading..." toast has done its job.
+        setQrBusy(false);
+        $("toast").classList.add("hidden");
+      }
       onSync(msg);
       break;
     case "kicked":
@@ -426,13 +472,28 @@ function handleMessage(msg) {
     case "chat":
       onChatMessage(msg);
       break;
+    case "room_qr":
+      qrShowPending = false;
+      // Ignore a late answer if we've since left (or switched) the room.
+      if (currentRoom && currentRoom.roomId === msg.roomId && typeof msg.png === "string") openQrModal(msg.png);
+      break;
+    case "qr_upload_ready":
+      // Step 2 of 2: the server has granted exactly one binary frame.
+      if (qrPendingBlob && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(qrPendingBlob);
+        qrPendingBlob = null;
+      }
+      break;
     case "error":
+      qrShowPending = false;
+      if (qrUploadBusy) setQrBusy(false);
       toast(msg.message ? translateServerError(msg.message) : t("genericError"));
       break;
   }
 }
 
 function backToLobbyLocal() {
+  closeQrModal();
   currentRoom = null;
   enterLobby();
 }
@@ -536,6 +597,7 @@ function onSync(msg) {
     renderRoom(msg);
   } else {
     stopLobbyPolling();
+    closeQrModal();
     showScreen("screen-game");
     renderGame(msg);
     // Chat only ever applies to the friend-room waiting screen - hide it
@@ -555,6 +617,7 @@ function renderRoom(r) {
     $("room-code").textContent = r.roomId;
   } else {
     codeWrap.classList.add("hidden");
+    closeQrModal(); // no private code any more (e.g. host made the room public)
   }
 
   const iAmHost = r.hostId === myId;
@@ -723,6 +786,242 @@ $("btn-copy-code").addEventListener("click", () => {
   const code = $("room-code").textContent;
   navigator.clipboard?.writeText(code).then(() => toast(t("codeCopied")));
 });
+
+// ---- private room QR: show (popup + download) and scan (image upload) ----
+// Showing: the SERVER renders the QR for the room code and sends the PNG
+// back over the websocket ("room_qr"); we only display/download it.
+// Joining: pick an image (a photo, or a screenshot that merely contains the
+// QR) next to the room-code field. The server does the actual decoding, so
+// all we do here is make sure the file is a sane size/format first.
+let qrPngBase64 = "";
+let qrShowPending = false;
+let qrShowTimer = null;
+let qrPendingBlob = null;
+let qrUploadBusy = false;
+let qrBusyTimer = null;
+
+const QR_MAX_BYTES = 1900 * 1024; // stay under the server's 2 MiB hard cap
+const QR_MAX_SIDE = 2000; // longest side after the optional downscale
+const QR_RAW_MAX_SIDE = 3000; // largest PNG/JPEG we'll send untouched
+const QR_RAW_MAX_PIXELS = 5500000;
+const QR_MAX_INPUT_BYTES = 25 * 1024 * 1024; // don't even try to decode bigger files
+
+function openQrModal(b64) {
+  qrPngBase64 = b64;
+  const img = $("qr-image");
+  img.alt = t("qrAlt");
+  img.src = "data:image/png;base64," + b64;
+  $("btn-qr-share").classList.toggle("hidden", !canShareQrFile());
+  $("modal-qr").classList.remove("hidden");
+  $("btn-qr-close").focus();
+}
+
+function closeQrModal() {
+  const modal = $("modal-qr");
+  if (modal.classList.contains("hidden") && !qrPngBase64) return;
+  modal.classList.add("hidden");
+  $("qr-image").removeAttribute("src");
+  qrPngBase64 = "";
+}
+
+function b64ToBlob(b64, type) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+$("btn-show-qr").addEventListener("click", () => {
+  if (qrShowPending) return;
+  qrShowPending = true;
+  clearTimeout(qrShowTimer);
+  qrShowTimer = setTimeout(() => (qrShowPending = false), 5000);
+  send("get_room_qr");
+});
+
+$("btn-qr-close").addEventListener("click", closeQrModal);
+// Clicking the dimmed area outside the popup closes it; clicks that land on
+// the popup itself (or its children) have a different target and don't.
+$("modal-qr").addEventListener("click", (e) => {
+  if (e.target === $("modal-qr")) closeQrModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("modal-qr").classList.contains("hidden")) closeQrModal();
+});
+
+// ---- native share sheet (KakaoTalk, Discord, Instagram, Messages, ...) ----
+// Web Share API level 2: hands the actual PNG file to the OS share sheet, so
+// the receiving app gets the image itself, not a link. Only works in a secure
+// context (https) and on browsers that support sharing files; where it isn't
+// available the Share button is hidden and Download remains.
+const QR_FILE_NAME = "halgal-room-qr.png";
+
+function makeQrFile() {
+  if (!qrPngBase64) return null;
+  try {
+    return new File([b64ToBlob(qrPngBase64, "image/png")], QR_FILE_NAME, { type: "image/png" });
+  } catch (e) {
+    return null; // very old browsers without the File constructor
+  }
+}
+
+function canShareQrFile() {
+  if (!navigator.share || !navigator.canShare) return false;
+  try {
+    const probe = new File([new Blob([""], { type: "image/png" })], QR_FILE_NAME, { type: "image/png" });
+    return navigator.canShare({ files: [probe] });
+  } catch (e) {
+    return false;
+  }
+}
+
+$("btn-qr-share").addEventListener("click", async () => {
+  const file = makeQrFile();
+  if (!file || !navigator.canShare || !navigator.canShare({ files: [file] })) {
+    downloadQr(); // sharing not possible after all - fall back to saving
+    return;
+  }
+  try {
+    await navigator.share({ files: [file], title: t("qrShareTitle"), text: t("qrShareText") });
+  } catch (e) {
+    // AbortError = the user closed the share sheet; that's not an error.
+    if (e && e.name !== "AbortError") toast(t("qrShareFail"));
+  }
+});
+
+function downloadQr() {
+  if (!qrPngBase64) return;
+  // Blob URL rather than the data: URL - works with the page's CSP and is
+  // the form every mobile browser accepts for a download.
+  const url = URL.createObjectURL(b64ToBlob(qrPngBase64, "image/png"));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = QR_FILE_NAME;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+$("btn-qr-download").addEventListener("click", downloadQr);
+
+function setQrBusy(on) {
+  qrUploadBusy = on;
+  $("btn-join-qr").classList.toggle("is-busy", on);
+  $("btn-join-qr").setAttribute("aria-busy", on ? "true" : "false");
+  clearTimeout(qrBusyTimer);
+  if (on) {
+    // Safety net: whatever happens, never leave the button locked.
+    qrBusyTimer = setTimeout(() => {
+      qrUploadBusy = false;
+      qrPendingBlob = null;
+      $("btn-join-qr").classList.remove("is-busy");
+      $("btn-join-qr").setAttribute("aria-busy", "false");
+    }, 15000);
+  } else {
+    qrPendingBlob = null;
+  }
+}
+
+async function loadBitmap(file) {
+  if (window.createImageBitmap) {
+    try {
+      const b = await createImageBitmap(file);
+      return { width: b.width, height: b.height, source: b, close: () => b.close() };
+    } catch (e) {
+      /* fall through to the <img> path (older Safari etc.) */
+    }
+  }
+  const dataUrl = await new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result);
+    fr.onerror = () => rej(fr.error);
+    fr.readAsDataURL(file);
+  });
+  const img = await new Promise((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = () => rej(new Error("decode"));
+    i.src = dataUrl;
+  });
+  return { width: img.naturalWidth, height: img.naturalHeight, source: img, close: () => {} };
+}
+
+// Returns a PNG/JPEG Blob the server will accept, or null if it can't be made
+// small enough. A reasonably sized PNG/JPEG goes up untouched (best fidelity
+// for a small QR inside a big screenshot); anything else - WebP, HEIC, GIF,
+// oversized photos - is redrawn on a canvas and re-encoded as JPEG.
+async function prepareQrImage(file) {
+  const bmp = await loadBitmap(file);
+  try {
+    const w = bmp.width;
+    const h = bmp.height;
+    if (!w || !h) throw new Error("empty image");
+    const rawOk = file.type === "image/png" || file.type === "image/jpeg";
+    if (rawOk && file.size <= QR_MAX_BYTES && Math.max(w, h) <= QR_RAW_MAX_SIDE && w * h <= QR_RAW_MAX_PIXELS) {
+      return file;
+    }
+    const scale = Math.min(1, QR_MAX_SIDE / Math.max(w, h));
+    const cw = Math.max(1, Math.round(w * scale));
+    const ch = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; // JPEG has no alpha: transparent areas become white
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(bmp.source, 0, 0, cw, ch);
+    for (const q of [0.92, 0.85, 0.75, 0.6]) {
+      const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", q));
+      if (blob && blob.size <= QR_MAX_BYTES) return blob;
+    }
+    return null;
+  } finally {
+    bmp.close();
+  }
+}
+
+async function startQrUpload(file) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if ((file.type && !file.type.startsWith("image/")) || file.size === 0) {
+    toast(t("qrBadFile"));
+    return;
+  }
+  if (file.size > QR_MAX_INPUT_BYTES) {
+    toast(t("qrTooBig"));
+    return;
+  }
+  setQrBusy(true);
+  toast(t("qrReading"), "success");
+  let blob = null;
+  try {
+    blob = await prepareQrImage(file);
+  } catch (e) {
+    setQrBusy(false);
+    toast(t("qrReadFail"));
+    return;
+  }
+  if (!blob) {
+    setQrBusy(false);
+    toast(t("qrTooBig"));
+    return;
+  }
+  qrPendingBlob = blob;
+  // Step 1 of 2: tell the server how big the upload is. It answers with
+  // "qr_upload_ready" (see handleMessage), and only then is the image sent.
+  send("join_qr_begin", { size: blob.size });
+}
+
+$("btn-join-qr").title = t("qrUploadAria");
+$("btn-join-qr").addEventListener("click", () => {
+  if (qrUploadBusy) return;
+  $("input-qr-file").click();
+});
+$("input-qr-file").addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = ""; // so picking the same file again still fires "change"
+  if (file) startQrUpload(file);
+});
+
 $("btn-leave-room").addEventListener("click", () => send("leave_room"));
 $("btn-leave-game").addEventListener("click", () => send("leave_room"));
 
@@ -789,7 +1088,14 @@ function renderGame(r) {
     div.appendChild(header);
 
     const cardsWrap = el("div", "seat-cards");
-    const back = el("div", "card-back", seat.deckCount > 0 ? "HalGal" : t("cardBackEmpty"));
+    // Same two-tone wordmark as the top bar logo: "Hal" yellow, "Gal" red.
+    const back = el("div", "card-back");
+    if (seat.deckCount > 0) {
+      back.appendChild(el("span", "brand-hal", "Hal"));
+      back.appendChild(el("span", "brand-gal", "Gal"));
+    } else {
+      back.textContent = t("cardBackEmpty");
+    }
     cardsWrap.appendChild(back);
     if (seat.topCard) {
       cardsWrap.appendChild(buildCard(seat.topCard));
@@ -1037,4 +1343,3 @@ $("form-bot-setup").addEventListener("submit", (e) => {
   $("modal-bot").classList.add("hidden");
   send("create_bot_game", { difficulty: selectedDiff });
 });
-
