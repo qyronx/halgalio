@@ -799,3 +799,198 @@ select {
   color: var(--ink-dim);
   margin-top: 2px;
 }
+/* =====================================================================
+   Discord login + server banner
+   ===================================================================== */
+.discord-auth { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+.auth-divider {
+  display: flex; align-items: center; gap: 10px;
+  color: var(--ink-dim); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.6px;
+}
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: #2c5a3a; }
+.btn.discord-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  background: #5865f2; color: #fff; text-decoration: none; width: 100%;
+}
+.btn.discord-btn:hover { background: #4752c4; }
+.btn.discord-btn svg { width: 24px; height: 24px; flex: none; }
+.discord-user {
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(88, 101, 242, 0.14); border: 1px solid rgba(88, 101, 242, 0.45);
+  border-radius: var(--radius-sm); padding: 8px 10px 8px 12px;
+}
+.discord-user > svg { width: 24px; height: 24px; color: #8b95ff; flex: none; }
+.du-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.du-label { font-size: 0.72rem; color: var(--ink-dim); }
+.du-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.discord-user .btn.small { flex: none; }
+#input-nickname[readonly] { opacity: 0.85; border-color: rgba(88, 101, 242, 0.6); cursor: default; }
+
+.discord-banner {
+  display: flex; align-items: center; gap: 12px;
+  margin: 14px auto 0; width: 100%;
+  padding: 12px 14px; border-radius: var(--radius);
+  background: linear-gradient(120deg, #5865f2 0%, #4752c4 100%);
+  color: #fff; text-decoration: none; box-shadow: var(--shadow);
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+.discord-banner:hover { filter: brightness(1.06); }
+.discord-banner:active { transform: scale(0.985); }
+.discord-banner.narrow { max-width: 420px; }
+.discord-banner.wide { max-width: 900px; }
+.db-logo {
+  width: 42px; height: 42px; flex: none; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16); display: flex; align-items: center; justify-content: center;
+}
+.db-logo svg { width: 26px; height: 26px; color: #fff; }
+.db-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.db-title { font-weight: 800; font-size: 0.98rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-sub { font-size: 0.78rem; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-cta {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  background: #fff; color: #4752c4; font-weight: 800; font-size: 0.85rem;
+  padding: 8px 12px; border-radius: 999px;
+}
+.db-cta svg { width: 14px; height: 14px; }
+
+/* =====================================================================
+   Lobby replay button / generic square icon buttons
+   ===================================================================== */
+.lobby-top-row { display: flex; gap: 8px; align-items: stretch; }
+.lobby-top-row .btn.big { flex: 1; }
+.btn.icon-square {
+  width: var(--tap); min-width: var(--tap); padding: 0; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.btn.icon-square svg { width: 22px; height: 22px; }
+.btn.replay-btn { width: 52px; background: var(--panel-3); color: var(--accent); }
+.btn.replay-btn:hover { background: #2c6239; }
+
+/* =====================================================================
+   Expansion mode
+   ===================================================================== */
+.switch-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 14px 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--bg-2); border: 1px solid #2c5a3a; cursor: pointer;
+}
+.switch-row.room-ext { margin: 16px 0 0; background: var(--panel-2); border-color: transparent; }
+.switch-row.is-readonly { cursor: default; }
+.switch-text { display: flex; flex-direction: column; min-width: 0; }
+.switch-title { font-weight: 700; font-size: 0.92rem; color: var(--ink); }
+.switch-desc { font-size: 0.76rem; color: var(--ink-dim); margin-top: 2px; line-height: 1.35; }
+input.switch {
+  -webkit-appearance: none; appearance: none; flex: none;
+  width: 48px; height: 28px; margin: 0; border-radius: 999px;
+  background: #2c5a3a; position: relative; cursor: pointer;
+  transition: background 0.18s ease; outline: none;
+}
+input.switch::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition: transform 0.18s ease;
+}
+input.switch:checked { background: var(--accent); }
+input.switch:checked::before { transform: translateX(20px); }
+input.switch:focus-visible { box-shadow: 0 0 0 3px rgba(244, 197, 66, 0.45); }
+input.switch:disabled { cursor: default; opacity: 0.75; }
+.badge.ext-badge { background: rgba(244, 197, 66, 0.16); color: var(--accent); font-weight: 800; text-transform: none; }
+.room-row .ext-badge { margin-left: 6px; padding: 1px 8px; font-size: 0.7rem; vertical-align: 2px; }
+.ext-mini { font-size: 0.7rem; color: var(--ink-dim); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ext-mini b { color: var(--accent); }
+
+/* =====================================================================
+   Leave game: white flag + icon-only confirm
+   ===================================================================== */
+.icon-btn.flag-btn { display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+.icon-btn.flag-btn svg { width: 21px; height: 21px; }
+.icon-btn.flag-btn:hover { background: #235433; }
+#modal-leave { z-index: 70; }
+.leave-panel { max-width: 340px; }
+.leave-icon {
+  width: 60px; height: 60px; margin: 2px auto 10px; border-radius: 50%;
+  background: var(--panel-2); color: #fff; display: flex; align-items: center; justify-content: center;
+}
+.leave-icon svg { width: 30px; height: 30px; }
+.leave-panel .muted { margin: 4px 0 0; }
+.confirm-actions { display: flex; justify-content: center; gap: 22px; margin-top: 20px; }
+.confirm-btn {
+  width: 64px; height: 64px; border-radius: 50%; border: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: transform 0.08s ease, filter 0.15s ease; touch-action: manipulation;
+}
+.confirm-btn svg { width: 30px; height: 30px; }
+.confirm-btn:active { transform: scale(0.92); }
+.confirm-btn:hover { filter: brightness(1.1); }
+.confirm-btn.cancel { background: var(--panel-2); color: var(--ink); }
+.confirm-btn.ok { background: var(--red); color: #fff; box-shadow: 0 4px 14px rgba(224, 39, 63, 0.4); }
+
+/* =====================================================================
+   Game over: replay icon buttons
+   ===================================================================== */
+.replay-actions { display: flex; justify-content: center; gap: 12px; margin: -4px 0 14px; }
+.replay-actions .btn.icon-square { width: 52px; height: 52px; border-radius: 14px; background: var(--panel-2); }
+.replay-actions .btn.icon-square:hover { background: #235433; }
+.replay-actions .btn.icon-square svg { width: 24px; height: 24px; }
+.replay-actions .btn.is-done { background: #3a8a3f; color: #fff; }
+
+/* =====================================================================
+   Replay popup
+   ===================================================================== */
+#modal-replay { overflow-y: auto; padding-top: calc(16px + var(--safe-t)); padding-bottom: calc(16px + var(--safe-b)); align-items: flex-start; }
+.replay-panel { position: relative; max-width: 560px; margin: auto; }
+.modal-close {
+  position: absolute; top: 10px; right: 10px; width: 40px; height: 40px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.modal-close svg { width: 20px; height: 20px; }
+.replay-title { display: flex; align-items: center; gap: 10px; padding-right: 44px; }
+.replay-title svg { width: 26px; height: 26px; color: var(--accent); flex: none; }
+.replay-step { margin-top: 6px; }
+.replay-step textarea {
+  width: 100%; min-height: 96px; resize: vertical; margin: 12px 0 10px;
+  padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid #2c5a3a;
+  background: var(--bg-2); color: var(--ink); outline: none;
+  font: 0.8rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all; -webkit-user-select: text; user-select: text;
+}
+.replay-step textarea:focus { border-color: var(--accent); }
+.replay-file-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; min-width: 0; }
+.replay-file-row .btn { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.replay-file-row .btn svg { width: 17px; height: 17px; }
+.replay-file-name { font-size: 0.82rem; color: var(--ink-dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replay-step .btn.big { width: 100%; }
+.replay-summary { font-weight: 700; margin: 10px 0 4px; }
+.replay-summary .ext-badge { margin-left: 6px; }
+.small-note { font-size: 0.8rem; margin: 4px 0 10px; }
+.replay-player-fields { display: flex; flex-direction: column; gap: 10px; }
+.rp-field { display: flex; align-items: center; gap: 10px; background: var(--panel-2); border-radius: var(--radius-sm); padding: 8px 10px; }
+.rp-avatar {
+  width: 38px; height: 38px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; color: #fff; font-size: 1rem;
+}
+.rp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rp-name { font-weight: 700; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-main input { min-height: 38px; padding: 7px 10px; font-size: 16px; } /* 16px: no iOS focus zoom */
+.replay-canvas-wrap { margin: 12px 0; border-radius: 12px; overflow: hidden; background: #000; line-height: 0; }
+.replay-canvas-wrap canvas, .replay-video { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; }
+.replay-video { margin: 12px 0; border-radius: 12px; background: #000; }
+.progress { height: 10px; border-radius: 999px; background: var(--bg-2); overflow: hidden; }
+.progress-bar { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #ffd766); transition: width 0.2s ease; }
+.progress-text { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 0.88rem; color: var(--ink-dim); }
+.progress-text b { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 479px) {
+  .db-sub { display: none; }
+  .discord-banner { padding: 10px 12px; }
+  .db-logo { width: 36px; height: 36px; border-radius: 10px; }
+  .db-logo svg { width: 22px; height: 22px; }
+  .modal-actions { flex-wrap: wrap; }
+  .modal-actions .btn { flex: 1; }
+}
+@media (min-width: 480px) {
+  .lobby-top-row .btn.big { flex: none; }
+  .replay-step .btn.big { width: 100%; }
+  .btn.discord-btn.big { width: 100%; }
+}
