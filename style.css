@@ -590,6 +590,7 @@ input:focus { border-color: var(--accent); }
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none; /* no long-press "save image" sheet */
+  image-rendering: pixelated; /* keep the moving dots crisp at 2x */
   pointer-events: none;
 }
 .captcha-status {
