@@ -157,6 +157,7 @@ const I18N = {
     captchaLabel: "Watch the moving dots and type the numbers you see",
     captchaPlaceholder: "Numbers",
     captchaLoading: "Loading…",
+    captchaLoadFailed: "Couldn't load the picture. Tap ↻ for a new one.",
     captchaRefreshAria: "New picture",
     captchaTitle: "Make room public",
     captchaWhy: "A quick check so bots can't flood the public room list.",
@@ -164,6 +165,9 @@ const I18N = {
     captchaWrong: "Wrong - here's a new picture. Try again.",
     captchaExpired: "That picture expired - here's a new one.",
     captchaLimited: "Too many tries. Wait a little, then tap ↻.",
+    waitTime: (m, s) => (m ? `${m} min ${s} s` : `${s} s`),
+    publicRetry: (time) => `You're opening public rooms too fast. You can make another in ${time}.`,
+    publicRetryReady: "You can make a public room again now.",
     youSuffix: " (you)",
     kickButton: "Kick",
     kickBlockButton: "Kick + Block",
@@ -334,6 +338,7 @@ const I18N = {
     captchaLabel: "점들이 움직이며 만드는 숫자를 입력하세요",
     captchaPlaceholder: "숫자 입력",
     captchaLoading: "불러오는 중…",
+    captchaLoadFailed: "그림을 불러오지 못했어요. ↻ 를 눌러 새 그림을 받아주세요.",
     captchaRefreshAria: "새 그림",
     captchaTitle: "공개방으로 전환",
     captchaWhy: "봇이 공개방 목록을 도배하지 못하게 한 번만 확인할게요.",
@@ -341,6 +346,9 @@ const I18N = {
     captchaWrong: "틀렸어요. 새 그림으로 다시 입력해주세요.",
     captchaExpired: "시간이 지나 새 그림으로 바꿨어요.",
     captchaLimited: "시도가 너무 많아요. 잠시 후 ↻ 를 눌러주세요.",
+    waitTime: (m, s) => (m ? `${m}분 ${s}초` : `${s}초`),
+    publicRetry: (time) => `공개방을 너무 자주 만들었어요. ${time} 뒤에 다시 만들 수 있어요.`,
+    publicRetryReady: "이제 다시 공개방을 만들 수 있어요.",
     youSuffix: " (나)",
     kickButton: "추방",
     kickBlockButton: "추방 + 차단",
@@ -488,7 +496,7 @@ const SERVER_ERRORS_KO = {
   "this replay has expired": "만료된 리플레이예요 (24시간이 지났어요)",
   "this replay session has ended, open it again": "리플레이 세션이 끝났어요, 다시 불러와 주세요",
   "bad chunk": "잘못된 요청이에요",
-  "you are opening public rooms too fast - try again in a few minutes": "공개방을 너무 자주 만들었어요. 몇 분 뒤에 다시 시도해주세요",
+  "you are opening public rooms too fast - try again soon": "공개방을 너무 자주 만들었어요. 잠시 뒤에 다시 시도해주세요",
   "you already have too many public rooms open": "이미 열어둔 공개방이 너무 많아요. 기존 방을 닫고 다시 시도해주세요",
   "too many public rooms are open from your network right now - try again later": "지금 같은 네트워크에서 열린 공개방이 너무 많아요. 잠시 후 다시 시도해주세요",
 };
@@ -650,6 +658,13 @@ function handleMessage(msg) {
       qrShowPending = false;
       if (qrUploadBusy) setQrBusy(false);
       setCaptchaBusy(false);
+      if (msg.retryAfter > 0) {
+        // Public-room rate limit: say exactly how long, and count it
+        // down next to the captcha while it's on screen.
+        toast(t("publicRetry", formatWait(msg.retryAfter)));
+        if (captchaMode && !$("captcha-box").classList.contains("hidden")) startRetryCountdown(msg.retryAfter);
+        break;
+      }
       // While a captcha is on screen (e.g. the per-IP public-room cap
       // said no), keep the reason next to it, not just in a passing toast.
       if (captchaMode && !$("captcha-box").classList.contains("hidden") && msg.message) {
@@ -1640,6 +1655,33 @@ function setCaptchaError(text) {
   el.textContent = text || "";
   el.classList.toggle("hidden", !text);
 }
+
+// "1분 23초" / "45초"
+function formatWait(totalSecs) {
+  const s = Math.max(0, Math.ceil(totalSecs));
+  return t("waitTime", Math.floor(s / 60), s % 60);
+}
+// Live countdown under the captcha until another public room is allowed.
+let retryTimer = null;
+function stopRetryCountdown() {
+  clearInterval(retryTimer);
+  retryTimer = null;
+}
+function startRetryCountdown(secs) {
+  stopRetryCountdown();
+  const end = Date.now() + secs * 1000;
+  const tick = () => {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (left <= 0) {
+      stopRetryCountdown();
+      setCaptchaError(t("publicRetryReady"));
+      return;
+    }
+    setCaptchaError(t("publicRetry", formatWait(left)));
+  };
+  tick();
+  retryTimer = setInterval(tick, 500);
+}
 function setCaptchaStatus(text) {
   $("captcha-status").textContent = text;
   $("captcha-frame").classList.add("loading");
@@ -1685,9 +1727,14 @@ function onCaptcha(msg) {
 
   $("captcha-input").value = "";
   if (msg.image) {
-    $("captcha-image").src = msg.image;
-    $("captcha-image").dataset.answer = msg.answer || "";
-    $("captcha-frame").classList.remove("loading");
+    // A plain <img> from the game server (not a data: URL), so the browser
+    // shows it but won't let scripts read its pixels when the page lives
+    // on another site.
+    const img = $("captcha-image");
+    img.onload = () => $("captcha-frame").classList.remove("loading");
+    img.onerror = () => setCaptchaStatus(t("captchaLoadFailed"));
+    img.dataset.answer = msg.answer || "";
+    img.src = msg.image.startsWith("/") ? apiUrl(msg.image) : msg.image;
     captchaHasImage = true;
   } else {
     captchaHasImage = false;
@@ -1707,6 +1754,7 @@ function onCaptcha(msg) {
 // A sync means the room now exists / changed: close whatever captcha UI
 // was waiting on it.
 function onSyncCaptcha(msg) {
+  stopRetryCountdown();
   setCaptchaBusy(false);
   if (captchaMode === "create") {
     $("modal-create").classList.add("hidden");
@@ -1724,13 +1772,16 @@ function openCaptchaModal() {
   $("modal-captcha").classList.remove("hidden");
 }
 function closeCaptchaModal() {
+  stopRetryCountdown();
   if (captchaMode === "toggle") captchaMode = null;
   $("modal-captcha").classList.add("hidden");
   setCaptchaBusy(false);
 }
 
 $("btn-captcha-refresh").addEventListener("click", requestCaptcha);
-$("captcha-input").addEventListener("input", () => setCaptchaError(""));
+$("captcha-input").addEventListener("input", () => {
+  if (!retryTimer) setCaptchaError(""); // keep a running wait countdown visible
+});
 $("btn-captcha-cancel").addEventListener("click", closeCaptchaModal);
 $("form-captcha").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -1758,6 +1809,7 @@ $("btn-create-room").addEventListener("click", () => {
   $("create-max").value = "2";
   $("create-expansion").checked = false;
   captchaMode = "create";
+  stopRetryCountdown();
   captchaHasImage = false; // always a fresh picture per opening
   setCaptchaBusy(false);
   $("modal-create").classList.remove("hidden");
@@ -1767,6 +1819,7 @@ $("create-public").addEventListener("change", syncCreateCaptcha);
 $("btn-cancel-create").addEventListener("click", () => {
   $("modal-create").classList.add("hidden");
   captchaMode = null;
+  stopRetryCountdown();
 });
 $("form-create-room").addEventListener("submit", (e) => {
   e.preventDefault();
