@@ -606,6 +606,9 @@ input:focus { border-color: var(--accent); }
 }
 .captcha-frame.loading img { visibility: hidden; }
 .captcha-frame.loading .captcha-status { display: flex; }
+/* Off-screen, not display:none: must stay "fillable" to anything that
+   fills every field, while no person ever sees or tabs into it. */
+.cx-aux { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 .captcha-row { display: flex; gap: 8px; margin-top: 8px; }
 .captcha-row input {
   flex: 1;

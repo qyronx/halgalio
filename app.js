@@ -7,9 +7,15 @@
 const GAME_SERVER = "halgalio.onrender.com";
 const API_ORIGIN = location.hostname.endsWith("github.io") ? "https://" + GAME_SERVER : "";
 const apiUrl = (path) => API_ORIGIN + path;
+// Server-signed device id, so limits/bans can tell apart people who share
+// one network (school, PC bang). Kept here because the server's cookie
+// never reaches it from the GitHub Pages copy.
+const DEVICE_KEY = "halgal_device";
 function wsUrl() {
-  if (API_ORIGIN) return "wss://" + GAME_SERVER + "/ws";
-  return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`;
+  const dev = storageGet(localStorage, DEVICE_KEY);
+  const q = dev ? "?d=" + encodeURIComponent(dev) : "";
+  if (API_ORIGIN) return "wss://" + GAME_SERVER + "/ws" + q;
+  return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws${q}`;
 }
 
 // ---- tiny DOM helpers ----
@@ -482,6 +488,9 @@ const SERVER_ERRORS_KO = {
   "this replay has expired": "만료된 리플레이예요 (24시간이 지났어요)",
   "this replay session has ended, open it again": "리플레이 세션이 끝났어요, 다시 불러와 주세요",
   "bad chunk": "잘못된 요청이에요",
+  "you are opening public rooms too fast - try again in a few minutes": "공개방을 너무 자주 만들었어요. 몇 분 뒤에 다시 시도해주세요",
+  "you already have too many public rooms open": "이미 열어둔 공개방이 너무 많아요. 기존 방을 닫고 다시 시도해주세요",
+  "too many public rooms are open from your network right now - try again later": "지금 같은 네트워크에서 열린 공개방이 너무 많아요. 잠시 후 다시 시도해주세요",
 };
 function translateServerError(msg) {
   if (LANG === "ko" && SERVER_ERRORS_KO[msg]) return SERVER_ERRORS_KO[msg];
@@ -564,6 +573,7 @@ function handleMessage(msg) {
   switch (msg.type) {
     case "welcome":
       myId = msg.playerId;
+      if (typeof msg.device === "string" && msg.device) storageSet(localStorage, DEVICE_KEY, msg.device);
       // Logged in with Discord: present the login token first, so the
       // server locks the nickname to the Discord username.
       if (discordToken) send("auth", { token: discordToken });
@@ -640,6 +650,11 @@ function handleMessage(msg) {
       qrShowPending = false;
       if (qrUploadBusy) setQrBusy(false);
       setCaptchaBusy(false);
+      // While a captcha is on screen (e.g. the per-IP public-room cap
+      // said no), keep the reason next to it, not just in a passing toast.
+      if (captchaMode && !$("captcha-box").classList.contains("hidden") && msg.message) {
+        setCaptchaError(translateServerError(msg.message));
+      }
       toast(msg.message ? translateServerError(msg.message) : t("genericError"));
       break;
   }
@@ -1671,6 +1686,7 @@ function onCaptcha(msg) {
   $("captcha-input").value = "";
   if (msg.image) {
     $("captcha-image").src = msg.image;
+    $("captcha-image").dataset.answer = msg.answer || "";
     $("captcha-frame").classList.remove("loading");
     captchaHasImage = true;
   } else {
@@ -1720,7 +1736,7 @@ $("form-captcha").addEventListener("submit", (e) => {
   e.preventDefault();
   if (!captchaReady()) return;
   setCaptchaBusy(true);
-  send("set_public", { isPublic: true, captcha: captchaAnswer() });
+  send("set_public", { isPublic: true, captcha: captchaAnswer(), confirm: $("captcha-answer").value });
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("modal-captcha").classList.contains("hidden")) closeCaptchaModal();
@@ -1766,6 +1782,7 @@ $("form-create-room").addEventListener("submit", (e) => {
     // or a new captcha (wrong answer - shown right here).
     if (!captchaReady()) return;
     data.captcha = captchaAnswer();
+    data.confirm = $("captcha-answer").value;
     setCaptchaBusy(true);
   } else {
     $("modal-create").classList.add("hidden");
