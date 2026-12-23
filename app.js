@@ -148,6 +148,16 @@ const I18N = {
     randomMatchLabel: "Random Match",
     makePrivate: "Make Private",
     makePublic: "Make Public",
+    captchaLabel: "Type the numbers in the picture",
+    captchaPlaceholder: "Numbers",
+    captchaLoading: "Loading…",
+    captchaRefreshAria: "New picture",
+    captchaTitle: "Make room public",
+    captchaWhy: "A quick check so bots can't flood the public room list.",
+    captchaEmpty: "Type the numbers in the picture.",
+    captchaWrong: "Wrong - here's a new picture. Try again.",
+    captchaExpired: "That picture expired - here's a new one.",
+    captchaLimited: "Too many tries. Wait a little, then tap ↻.",
     youSuffix: " (you)",
     kickButton: "Kick",
     kickBlockButton: "Kick + Block",
@@ -209,6 +219,7 @@ const I18N = {
     discordLoggedInAs: "Logged in with Discord",
     logoutButton: "Logout",
     loginFailed: "Discord login didn't go through.",
+    inviteReady: "Pick a nickname and you'll go straight into the invited room.",
     discordBannerAria: "Join the HalGalio Discord server",
     discordBannerTitle: "HalGalio Discord",
     discordBannerSub: "Find players · updates · events",
@@ -314,6 +325,16 @@ const I18N = {
     randomMatchLabel: "랜덤 매칭",
     makePrivate: "비공개로 전환",
     makePublic: "공개로 전환",
+    captchaLabel: "그림 속 숫자를 입력하세요",
+    captchaPlaceholder: "숫자 입력",
+    captchaLoading: "불러오는 중…",
+    captchaRefreshAria: "새 그림",
+    captchaTitle: "공개방으로 전환",
+    captchaWhy: "봇이 공개방 목록을 도배하지 못하게 한 번만 확인할게요.",
+    captchaEmpty: "그림 속 숫자를 입력해주세요.",
+    captchaWrong: "틀렸어요. 새 그림으로 다시 입력해주세요.",
+    captchaExpired: "시간이 지나 새 그림으로 바꿨어요.",
+    captchaLimited: "시도가 너무 많아요. 잠시 후 ↻ 를 눌러주세요.",
     youSuffix: " (나)",
     kickButton: "추방",
     kickBlockButton: "추방 + 차단",
@@ -375,6 +396,7 @@ const I18N = {
     discordLoggedInAs: "디스코드로 로그인됨",
     logoutButton: "로그아웃",
     loginFailed: "디스코드 로그인에 실패했어요.",
+    inviteReady: "닉네임을 정하면 초대받은 방으로 바로 들어가요.",
     discordBannerAria: "할가리오 디스코드 서버 참여하기",
     discordBannerTitle: "할가리오 디스코드 서버",
     discordBannerSub: "같이 할 사람 찾기 · 업데이트 · 이벤트",
@@ -556,6 +578,12 @@ function handleMessage(msg) {
         send("create_bot_game", { difficulty: diff });
       } else {
         enterLobby();
+        // Opened from an invite link: go straight into that room.
+        const invite = storageGet(sessionStorage, INVITE_KEY);
+        if (invite) {
+          storageSet(sessionStorage, INVITE_KEY, null);
+          send("join_room", { roomId: invite });
+        }
       }
       break;
     case "room_list":
@@ -574,7 +602,11 @@ function handleMessage(msg) {
       break;
     case "match_found":
       break;
+    case "captcha":
+      onCaptcha(msg);
+      break;
     case "sync":
+      onSyncCaptcha(msg);
       if (qrUploadBusy) {
         // Joined via QR: the "reading..." toast has done its job.
         setQrBusy(false);
@@ -607,6 +639,7 @@ function handleMessage(msg) {
     case "error":
       qrShowPending = false;
       if (qrUploadBusy) setQrBusy(false);
+      setCaptchaBusy(false);
       toast(msg.message ? translateServerError(msg.message) : t("genericError"));
       break;
   }
@@ -614,6 +647,7 @@ function handleMessage(msg) {
 
 function backToLobbyLocal() {
   closeQrModal();
+  closeCaptchaModal();
   currentRoom = null;
   enterLobby();
 }
@@ -757,7 +791,12 @@ function renderRoom(r) {
   if (iAmHost && !r.isRandom) {
     toggleBtn.classList.remove("hidden");
     toggleBtn.textContent = r.isPublic ? t("makePrivate") : t("makePublic");
-    toggleBtn.onclick = () => send("set_public", { isPublic: !r.isPublic });
+    toggleBtn.onclick = () => {
+      // Going public may need a captcha: if so the server answers with
+      // one instead of switching, and onCaptcha opens the modal.
+      captchaMode = r.isPublic ? null : "toggle";
+      send("set_public", { isPublic: !r.isPublic });
+    };
   } else {
     toggleBtn.classList.add("hidden");
   }
@@ -1173,7 +1212,7 @@ function closeLeaveConfirm() {
   $("modal-leave").classList.add("hidden");
 }
 function isModalOpen() {
-  return ["modal-leave", "modal-replay", "modal-create", "modal-bot", "modal-qr"].some((id) => !$(id).classList.contains("hidden"));
+  return ["modal-leave", "modal-replay", "modal-create", "modal-bot", "modal-qr", "modal-captcha"].some((id) => !$(id).classList.contains("hidden"));
 }
 $("btn-leave-game").addEventListener("click", openLeaveConfirm);
 $("btn-leave-cancel").addEventListener("click", closeLeaveConfirm);
@@ -1565,23 +1604,174 @@ $("form-name").addEventListener("submit", (e) => {
   connect();
 });
 
+// ---- public-room captcha ----
+// Making a room public (creating it public, or switching a private room to
+// public) needs the numbers from a server-drawn picture. The answer never
+// reaches the page; each picture is good for one try, and a wrong answer
+// comes back with a fresh picture. One #captcha-box is shared: it sits in
+// the create form, or moves into #modal-captcha for the switch.
+let captchaMode = null; // "create" | "toggle" | null
+let captchaHasImage = false;
+
+function captchaShow(slotId) {
+  $(slotId).appendChild($("captcha-box"));
+  $("captcha-box").classList.remove("hidden");
+}
+function captchaHide() {
+  $("captcha-box").classList.add("hidden");
+}
+function setCaptchaError(text) {
+  const el = $("captcha-error");
+  el.textContent = text || "";
+  el.classList.toggle("hidden", !text);
+}
+function setCaptchaStatus(text) {
+  $("captcha-status").textContent = text;
+  $("captcha-frame").classList.add("loading");
+}
+function requestCaptcha() {
+  captchaHasImage = false;
+  $("captcha-input").value = "";
+  setCaptchaError("");
+  setCaptchaStatus(t("captchaLoading"));
+  send("get_captcha");
+}
+function setCaptchaBusy(busy) {
+  $("btn-create-submit").disabled = busy;
+  $("btn-captcha-submit").disabled = busy;
+}
+function captchaAnswer() {
+  // Full-width digits (some IMEs) count too; the server normalizes the same way.
+  return $("captcha-input").value
+    .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
+    .replace(/\D/g, "");
+}
+// Client-side check only for an empty box (no round trip for that).
+function captchaReady() {
+  if (captchaAnswer()) return true;
+  setCaptchaError(t(captchaHasImage ? "captchaEmpty" : "captchaLoading"));
+  $("captcha-input").focus();
+  return false;
+}
+function captchaShake() {
+  const box = $("captcha-box");
+  box.classList.remove("shake");
+  void box.offsetWidth; // restart the animation
+  box.classList.add("shake");
+}
+
+function onCaptcha(msg) {
+  setCaptchaBusy(false);
+  const createOpen = captchaMode === "create" && !$("modal-create").classList.contains("hidden");
+  if (!createOpen) {
+    if (captchaMode !== "toggle" || !currentRoom) return; // stale answer
+    if ($("modal-captcha").classList.contains("hidden")) openCaptchaModal();
+  }
+
+  $("captcha-input").value = "";
+  if (msg.image) {
+    $("captcha-image").src = msg.image;
+    $("captcha-frame").classList.remove("loading");
+    captchaHasImage = true;
+  } else {
+    captchaHasImage = false;
+    setCaptchaStatus(t("captchaLimited"));
+  }
+
+  const err = { wrong: "captchaWrong", expired: "captchaExpired", limited: "captchaLimited" }[msg.error];
+  setCaptchaError(err ? t(err) : "");
+  if (msg.error === "wrong" || msg.error === "expired") {
+    captchaShake();
+    // Keep the keyboard up for the retry (only after a real attempt - a
+    // fresh form shouldn't pop the keyboard over the options).
+    $("captcha-input").focus();
+  }
+}
+
+// A sync means the room now exists / changed: close whatever captcha UI
+// was waiting on it.
+function onSyncCaptcha(msg) {
+  setCaptchaBusy(false);
+  if (captchaMode === "create") {
+    $("modal-create").classList.add("hidden");
+    captchaMode = null;
+  }
+  if (!$("modal-captcha").classList.contains("hidden") &&
+      (msg.isPublic || msg.hostId !== myId || msg.state !== "waiting")) {
+    closeCaptchaModal();
+  }
+}
+
+function openCaptchaModal() {
+  captchaShow("captcha-slot-modal");
+  setCaptchaError("");
+  $("modal-captcha").classList.remove("hidden");
+}
+function closeCaptchaModal() {
+  if (captchaMode === "toggle") captchaMode = null;
+  $("modal-captcha").classList.add("hidden");
+  setCaptchaBusy(false);
+}
+
+$("btn-captcha-refresh").addEventListener("click", requestCaptcha);
+$("captcha-input").addEventListener("input", () => setCaptchaError(""));
+$("btn-captcha-cancel").addEventListener("click", closeCaptchaModal);
+$("form-captcha").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!captchaReady()) return;
+  setCaptchaBusy(true);
+  send("set_public", { isPublic: true, captcha: captchaAnswer() });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("modal-captcha").classList.contains("hidden")) closeCaptchaModal();
+});
+
+function syncCreateCaptcha() {
+  if ($("create-public").checked) {
+    captchaShow("captcha-slot-create");
+    if (!captchaHasImage) requestCaptcha();
+  } else {
+    captchaHide();
+    setCaptchaError("");
+  }
+}
+
 $("btn-create-room").addEventListener("click", () => {
   $("create-name").value = "";
   $("create-public").checked = true;
   $("create-max").value = "2";
   $("create-expansion").checked = false;
+  captchaMode = "create";
+  captchaHasImage = false; // always a fresh picture per opening
+  setCaptchaBusy(false);
   $("modal-create").classList.remove("hidden");
+  syncCreateCaptcha();
 });
-$("btn-cancel-create").addEventListener("click", () => $("modal-create").classList.add("hidden"));
+$("create-public").addEventListener("change", syncCreateCaptcha);
+$("btn-cancel-create").addEventListener("click", () => {
+  $("modal-create").classList.add("hidden");
+  captchaMode = null;
+});
 $("form-create-room").addEventListener("submit", (e) => {
   e.preventDefault();
-  $("modal-create").classList.add("hidden");
-  send("create_room", {
+  const isPublic = $("create-public").checked;
+  const data = {
     name: $("create-name").value.trim(),
-    isPublic: $("create-public").checked,
+    isPublic,
     maxPlayers: parseInt($("create-max").value, 10),
     expansion: $("create-expansion").checked,
-  });
+  };
+  if (isPublic) {
+    // Stay open until the server answers: a sync (room made - closes this)
+    // or a new captcha (wrong answer - shown right here).
+    if (!captchaReady()) return;
+    data.captcha = captchaAnswer();
+    setCaptchaBusy(true);
+  } else {
+    $("modal-create").classList.add("hidden");
+    captchaMode = null;
+  }
+  send("create_room", data);
 });
 
 $("form-join-code").addEventListener("submit", (e) => {
@@ -1727,5 +1917,21 @@ $("btn-discord-logout").addEventListener("click", () => {
   applyDiscordState("");
   $("input-nickname").focus();
 });
+
+// Invite links (?join=<room code>, e.g. posted by the Discord bot): the code
+// is kept for this tab - it survives the Discord auto-login round trip - and
+// used right after the nickname is set.
+const INVITE_KEY = "halgal_invite";
+(function readInviteLink() {
+  const q = new URLSearchParams(location.search);
+  const code = (q.get("join") || "").trim();
+  if (!q.has("join")) return;
+  q.delete("join");
+  const rest = q.toString();
+  history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  if (!/^[0-9a-f]{32}$/i.test(code)) return;
+  storageSet(sessionStorage, INVITE_KEY, code.toLowerCase());
+  toast(t("inviteReady"), "success");
+})();
 
 initDiscordAuth();

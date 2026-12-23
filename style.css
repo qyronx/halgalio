@@ -559,6 +559,73 @@ input:focus { border-color: var(--accent); }
 .gameover-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 
 #modal-create .panel { text-align: left; }
+
+/* Create-room / make-public modals can outgrow a phone screen once the
+   captcha and the on-screen keyboard are both up: scroll instead of
+   clipping (margin:auto keeps it centred when it does fit). */
+#modal-create, #modal-captcha {
+  overflow-y: auto;
+  align-items: flex-start;
+  padding-top: calc(16px + var(--safe-t));
+  padding-bottom: calc(16px + var(--safe-b));
+}
+#modal-create .panel, #modal-captcha .panel { margin: auto; }
+
+/* ---------- Public-room captcha ---------- */
+.captcha-box { margin: 16px 0 4px; }
+.captcha-label { display: block; font-size: 0.88rem; color: var(--ink-dim); margin-bottom: 6px; }
+.captcha-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #e8efe4;
+  line-height: 0;
+}
+.captcha-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none; /* no long-press "save image" sheet */
+  pointer-events: none;
+}
+.captcha-status {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  text-align: center;
+  line-height: 1.3;
+  font-size: 0.9rem;
+  color: #2a3d2c;
+}
+.captcha-frame.loading img { visibility: hidden; }
+.captcha-frame.loading .captcha-status { display: flex; }
+.captcha-row { display: flex; gap: 8px; margin-top: 8px; }
+.captcha-row input {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.25rem; /* >=16px: no iOS focus zoom */
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.captcha-refresh { border-radius: var(--radius-sm); font-size: 1.3rem; }
+.captcha-error { margin: 8px 0 0; color: #ff8a98; font-size: 0.88rem; }
+.captcha-box.shake .captcha-row { animation: captcha-shake 0.35s ease; }
+@keyframes captcha-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .captcha-box.shake .captcha-row { animation: none; }
+}
 .field { display: block; margin: 14px 0 4px; font-size: 0.88rem; color: var(--ink-dim); }
 .field input, .field select { margin-top: 6px; }
 .row { display: flex; align-items: center; gap: 8px; margin: 14px 0; font-size: 0.92rem; }

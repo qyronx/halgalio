@@ -409,9 +409,41 @@
           <option value="4">4</option>
         </select>
       </label>
+      <div id="captcha-slot-create">
+        <!-- Public-room captcha. Moved into #captcha-slot-modal when an
+             existing private room is being switched to public. -->
+        <div id="captcha-box" class="captcha-box hidden">
+          <span class="captcha-label" data-i18n="captchaLabel">Type the numbers in the picture</span>
+          <div id="captcha-frame" class="captcha-frame loading">
+            <img id="captcha-image" alt="" width="360" height="120" draggable="false">
+            <span id="captcha-status" class="captcha-status" data-i18n="captchaLoading">Loading…</span>
+          </div>
+          <div class="captcha-row">
+            <input id="captcha-input" type="text" inputmode="numeric" maxlength="8"
+                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"
+                   data-i18n-placeholder="captchaPlaceholder" placeholder="Numbers" data-i18n-aria="captchaLabel" aria-label="Type the numbers in the picture">
+            <button type="button" id="btn-captcha-refresh" class="icon-btn captcha-refresh" data-i18n-aria="captchaRefreshAria" aria-label="New picture">↻</button>
+          </div>
+          <p id="captcha-error" class="captcha-error hidden" role="alert"></p>
+        </div>
+      </div>
       <div class="modal-actions">
         <button type="button" id="btn-cancel-create" class="btn" data-i18n="cancelButton">Cancel</button>
-        <button type="submit" class="btn primary" data-i18n="createButton">Create</button>
+        <button type="submit" id="btn-create-submit" class="btn primary" data-i18n="createButton">Create</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="modal-captcha" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="captcha-title">
+  <div class="panel narrow">
+    <h1 id="captcha-title" data-i18n="captchaTitle">Make room public</h1>
+    <p class="muted" data-i18n="captchaWhy">A quick check so bots can't flood the public room list.</p>
+    <form id="form-captcha">
+      <div id="captcha-slot-modal"></div>
+      <div class="modal-actions">
+        <button type="button" id="btn-captcha-cancel" class="btn" data-i18n="cancelButton">Cancel</button>
+        <button type="submit" id="btn-captcha-submit" class="btn primary" data-i18n="makePublic">Make Public</button>
       </div>
     </form>
   </div>
