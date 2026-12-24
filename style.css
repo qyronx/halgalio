@@ -1065,3 +1065,9 @@ input.switch:disabled { cursor: default; opacity: 0.75; }
   .replay-step .btn.big { width: 100%; }
   .btn.discord-btn.big { width: 100%; }
 }
+
+/* Discord-login check after a verified player's name (see verifiedBadge in app.js). */
+svg.verified-badge { width: 1em; height: 1em; flex: none; vertical-align: -0.15em; }
+.r-host svg.verified-badge,
+.rc-name svg.verified-badge,
+#gameover-scores svg.verified-badge { margin-left: 4px; }

@@ -27,6 +27,31 @@ const el = (tag, cls, text) => {
   return n;
 };
 
+// Discord check badge drawn after the name of a player who logged in with
+// Discord. Guests can type the same name, so this badge (set by the server,
+// see Player.Verified) is what tells the real account apart.
+function verifiedBadge() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "verified-badge");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", t("verifiedTitle"));
+  const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+  title.textContent = t("verifiedTitle");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", "#icon-verified");
+  svg.appendChild(title);
+  svg.appendChild(use);
+  return svg;
+}
+
+// Appends "name [badge] (you)" to parent.
+function appendName(parent, name, verified, isMe) {
+  parent.appendChild(document.createTextNode(name));
+  if (verified) parent.appendChild(verifiedBadge());
+  if (isMe) parent.appendChild(document.createTextNode(t("youSuffix")));
+}
+
 // ---- synthesized bell sound (Web Audio API, no audio file needed) ----
 let audioCtx = null;
 function getAudioCtx() {
@@ -227,6 +252,7 @@ const I18N = {
 
     orDivider: "or",
     discordLoggedInAs: "Logged in with Discord",
+    verifiedTitle: "Verified Discord account",
     logoutButton: "Logout",
     loginFailed: "Discord login didn't go through.",
     inviteReady: "Pick a nickname and you'll go straight into the invited room.",
@@ -408,6 +434,7 @@ const I18N = {
 
     orDivider: "또는",
     discordLoggedInAs: "디스코드로 로그인됨",
+    verifiedTitle: "디스코드 로그인 인증",
     logoutButton: "로그아웃",
     loginFailed: "디스코드 로그인에 실패했어요.",
     inviteReady: "닉네임을 정하면 초대받은 방으로 바로 들어가요.",
@@ -716,6 +743,7 @@ function renderRoomRows(containerId, rooms, emptyText, buttonLabel, onAction) {
     const name = el("span", "r-name", r.name);
     if (r.ext) name.appendChild(el("span", "badge ext-badge", "Ext."));
     const host = el("span", "r-host", r.host ? t("hostPrefix", r.host) : "");
+    if (r.host && r.hostVerified) host.appendChild(verifiedBadge());
     left.appendChild(name);
     left.appendChild(host);
     const right = el("div");
@@ -844,7 +872,7 @@ function renderRoom(r) {
       svg.appendChild(use);
       nameWrap.appendChild(svg);
     }
-    nameWrap.appendChild(document.createTextNode(p.nickname + (p.id === myId ? t("youSuffix") : "")));
+    appendName(nameWrap, p.nickname, p.verified, p.id === myId);
     li.appendChild(nameWrap);
 
     if (iAmHost && !r.isRandom && p.id !== myId) {
@@ -923,7 +951,9 @@ function renderRoomChatLog() {
     const mine = m.playerId === myId;
     const wrap = el("div", "room-chat-msg" + (mine ? " rc-mine" : ""));
     if (!mine) {
-      wrap.appendChild(el("div", "rc-name", m.nickname));
+      const who = el("div", "rc-name", m.nickname);
+      if (m.verified) who.appendChild(verifiedBadge());
+      wrap.appendChild(who);
     }
     const bubble = el("span", "rc-bubble", m.text);
     wrap.appendChild(bubble);
@@ -1311,7 +1341,8 @@ function renderGame(r) {
     if (seat.eliminated) div.classList.add("eliminated");
 
     const header = el("div", "seat-header");
-    const nameLine = el("div", "seat-name", seat.nickname + (seat.id === myId ? t("youSuffix") : ""));
+    const nameLine = el("div", "seat-name");
+    appendName(nameLine, seat.nickname, seat.verified, seat.id === myId);
     if (seat.timeoutCount > 0 && !seat.eliminated) {
       nameLine.appendChild(el("span", "timeout-badge", `⏱ ${seat.timeoutCount}/3`));
     }
@@ -1485,7 +1516,13 @@ function showGameOver(g, r) {
   scores.innerHTML = "";
   const sorted = [...g.order].sort((a, b) => b.deckCount + b.faceUpCount - (a.deckCount + a.faceUpCount));
   for (const s of sorted) {
-    scores.appendChild(el("li", null, t("scoreLine", s.nickname, s.deckCount + s.faceUpCount)));
+    const line = t("scoreLine", s.nickname, s.deckCount + s.faceUpCount);
+    const li = el("li");
+    // Both languages start the line with the name, so the badge goes right after it.
+    li.appendChild(document.createTextNode(s.nickname));
+    if (s.verified) li.appendChild(verifiedBadge());
+    li.appendChild(document.createTextNode(line.slice(s.nickname.length)));
+    scores.appendChild(li);
   }
   // Random-match rooms are one-off pairings and can't be replayed; friend
   // rooms can go back to the lobby screen and start another round instead
