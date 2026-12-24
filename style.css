@@ -1071,3 +1071,4 @@ svg.verified-badge { width: 1em; height: 1em; flex: none; vertical-align: -0.15e
 .r-host svg.verified-badge,
 .rc-name svg.verified-badge,
 #gameover-scores svg.verified-badge { margin-left: 4px; }
+.rp-name svg.verified-badge { margin-left: 4px; }

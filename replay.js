@@ -203,7 +203,9 @@
       const av = el("div", "rp-avatar", (name || "?").slice(0, 1).toUpperCase());
       av.style.background = AVATAR_COLORS[i % AVATAR_COLORS.length];
       const main = el("div", "rp-main");
-      main.appendChild(el("div", "rp-name", name));
+      const nameEl = el("div", "rp-name", name);
+      if (info.verified && info.verified[i] && typeof verifiedBadge === "function") nameEl.appendChild(verifiedBadge());
+      main.appendChild(nameEl);
       const input = el("input");
       input.type = "url";
       input.inputMode = "url";
@@ -476,6 +478,40 @@
     return text.slice(0, lo) + "…";
   }
 
+  // Discord-login check badge (same look as icon-verified in index.html),
+  // drawn as a circle of diameter size whose left edge is at x, centred on cy.
+  const VERIFIED_BLUE = "#5865f2";
+  function drawVerified(ctx, x, cy, size) {
+    const r = size / 2;
+    const cx = x + r;
+    const k = size / 24; // icon-verified's 24-unit viewBox
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * (10 / 12), 0, Math.PI * 2);
+    ctx.fillStyle = VERIFIED_BLUE;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + (7.2 - 12) * k, cy + (12.4 - 12) * k);
+    ctx.lineTo(cx + (10.4 - 12) * k, cy + (15.6 - 12) * k);
+    ctx.lineTo(cx + (16.8 - 12) * k, cy + (9 - 12) * k);
+    ctx.lineWidth = 2.6 * k;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // fillText(text) plus the badge after it when verified; text is fitted to
+  // maxW including the badge. Left-aligned, alphabetic baseline at y.
+  function fillName(ctx, text, verified, x, y, maxW, px) {
+    const size = Math.round(px * 0.9);
+    const extra = verified ? size + Math.round(px * 0.3) : 0;
+    const shown = fitText(ctx, text, maxW - extra);
+    ctx.fillText(shown, x, y);
+    if (verified) drawVerified(ctx, x + ctx.measureText(shown).width + Math.round(px * 0.3), y - px * 0.35, size);
+  }
+
   function pill(ctx, x, y, w, h, fill) {
     rr(ctx, x, y, w, h, h / 2);
     ctx.fillStyle = fill;
@@ -623,7 +659,7 @@
     ctx.textBaseline = "alphabetic";
     ctx.font = font(700, 21);
     ctx.fillStyle = C.ink;
-    ctx.fillText(fitText(ctx, name, w - 80 - 14 - badgeW), x + 76, y + 40);
+    fillName(ctx, name, !!(S.verified && S.verified[i]), x + 76, y + 40, w - 80 - 14 - badgeW, 21);
     ctx.font = font(400, 15);
     ctx.fillStyle = C.dim;
     ctx.fillText(t("deckCount", seat.d), x + 76, y + 64);
@@ -859,9 +895,23 @@
       ctx.font = font(400, 22);
       ctx.textAlign = "left";
       order.forEach((o, r) => {
-        const line = `${r + 1}.  ${t("scoreLine", nameOf(o.k), o.total)}`;
+        const name = nameOf(o.k);
+        const line = `${r + 1}.  ${t("scoreLine", name, o.total)}`;
         ctx.fillStyle = r === 0 ? C.accent : C.ink;
-        ctx.fillText(fitText(ctx, line, pw - 100), px + 60, py + 118 + r * 40);
+        const ly = py + 118 + r * 40;
+        if (S.verified && S.verified[o.k]) {
+          // "1.  name" [badge] ": 12 cards" - scoreLine starts with the name in both languages.
+          const head = `${r + 1}.  ${name}`;
+          const tail = line.slice(head.length);
+          const size = 20;
+          const headShown = fitText(ctx, head, pw - 100 - size - 9 - ctx.measureText(tail).width);
+          ctx.fillText(headShown, px + 60, ly);
+          const bx = px + 60 + ctx.measureText(headShown).width + 6;
+          drawVerified(ctx, bx, ly - 8, size);
+          ctx.fillText(tail, bx + size + 3, ly);
+        } else {
+          ctx.fillText(fitText(ctx, line, pw - 100), px + 60, ly);
+        }
       });
       ctx.restore();
     }
@@ -1186,6 +1236,7 @@
     const scene = () => ({
       tl: new Timeline(job.players || []),
       names: job.players || [],
+      verified: job.verified || [],
       expansion: !!job.expansion,
       assets,
       stamp: makeStamp(job),
